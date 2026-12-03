@@ -48,8 +48,9 @@ namespace GazeFirst.functions
         /// <param name="manualCalibration"></param>
         /// <param name="ConfirmCollectionPoints"></param>
         /// <param name="timeoutPerPoint"></param>
+        /// <param name="confirmCalibrationSave">If true, the new calibration is only saved after the client confirms it by calling <see cref="SaveCalibration"/></param>
         /// <returns></returns>
-        public async Task StartCalibrationAsync(EventHandler<CalibrationPointUpdateArgs> calibPointUpdate, EventHandler<CalibrationFinishedArgs> calibFinished, ScreenDimensions dimensions, CalibrationPoints points = CalibrationPoints.Nine, bool fixationBased = false, bool multipoint = false, bool record = false, bool manualCalibration = false, bool ConfirmCollectionPoints = false, int timeoutPerPoint = 0)
+        public async Task StartCalibrationAsync(EventHandler<CalibrationPointUpdateArgs> calibPointUpdate, EventHandler<CalibrationFinishedArgs> calibFinished, ScreenDimensions dimensions, CalibrationPoints points = CalibrationPoints.Nine, bool fixationBased = false, bool multipoint = false, bool record = false, bool manualCalibration = false, bool ConfirmCollectionPoints = false, int timeoutPerPoint = 0, bool confirmCalibrationSave = false)
         {
             eyetuitive._logger?.LogDebug("Called StartCalibrationAsync");
 
@@ -100,7 +101,8 @@ namespace GazeFirst.functions
                 ManualCalibration = manualCalibration,
                 Timestamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
                 ClientConfirmsPointCollection = ConfirmCollectionPoints,
-                PointTimeout = timeoutPerPoint > 0 ? timeoutPerPoint : 0 // Use provided timeout or default to 0
+                PointTimeout = timeoutPerPoint > 0 ? timeoutPerPoint : 0, // Use provided timeout or default to 0
+                ClientConfirmsCalibrationSave = confirmCalibrationSave
             });
         }
 
@@ -191,6 +193,19 @@ namespace GazeFirst.functions
             {
                 Control = CalibrationControl.Types.Control.Confirm,
                 PointsToConfirm = { points }
+            });
+        }
+
+        /// <summary>
+        /// Confirm saving the new calibration - this is used when the calibration was started with confirmCalibrationSave = true
+        /// (see <see cref="CalibrationFinishedArgs.needsSaveConfirmation"/>)
+        /// </summary>
+        public void SaveCalibration()
+        {
+            _ = WriteRequest(new CalibrationControl
+            {
+                Control = CalibrationControl.Types.Control.Save,
+                Timestamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds()
             });
         }
 
@@ -291,6 +306,7 @@ namespace GazeFirst.functions
                 canImprove = result.CanImprove,
                 calibrationId = Helper.FromByteString(result.Uid),
                 timestamp = result.Timestamp,
+                needsSaveConfirmation = result.ClientNeedsToConfirmCalibrationSave,
             };
             return res;
         }

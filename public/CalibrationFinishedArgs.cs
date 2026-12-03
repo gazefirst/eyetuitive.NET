@@ -43,5 +43,11 @@ namespace GazeFirst
         /// Timestamp (unix time) of the calibration
         /// </summary>
         public long timestamp = 0;
+
+        /// <summary>
+        /// Indicates that the new calibration is not saved yet and the client needs to confirm saving it
+        /// by calling Calibration.SaveCalibration() (only when the calibration was started with confirmCalibrationSave = true)
+        /// </summary>
+        public bool needsSaveConfirmation = false;
     }
 }
