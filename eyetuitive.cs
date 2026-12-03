@@ -35,6 +35,7 @@ namespace GazeFirst
         private GazeFirst.functions.Settings settings;
         private Users users;
         private Video video;
+        private StreamDebug debug;
 
         /// <summary>
         /// Client
@@ -61,6 +62,7 @@ namespace GazeFirst
             settings?.UpdateClient(Client);
             users?.UpdateClient(Client);
             video?.UpdateClient(Client);
+            debug?.UpdateClient(Client);
         }
 
         /// <summary>
@@ -132,6 +134,18 @@ namespace GazeFirst
             {
                 if (video == null) video = new Video(Client);
                 return video;
+            }
+        }
+
+        /// <summary>
+        /// Debug object, used for streaming raw debug frames (left eye, right eye, full frame)
+        /// </summary>
+        public StreamDebug Debug
+        {
+            get
+            {
+                if (debug == null) debug = new StreamDebug(Client);
+                return debug;
             }
         }
 
