@@ -6,7 +6,7 @@
 	  <GeneratePackageOnBuild>True</GeneratePackageOnBuild>
 	  <Copyright>(c) 2024 - 2026 GazeFirst GmbH</Copyright>
 	  <PackageId>eyetuitive.NET</PackageId>
-	  <Version>1.8.0</Version>
+	  <Version>1.9.0</Version>
 	  <Authors>Mathias Anhalt</Authors>
 	  <Company>GazeFirst GmbH</Company>
 	  <PackageDescription>.NET API for eyetuitive eye tracking devices.</PackageDescription>
@@ -22,7 +22,7 @@
 	<ItemGroup>
 		<PackageReference Include="Google.Protobuf" Version="3.36.2" />
 		<PackageReference Include="Grpc.Net.Client" Version="2.85.0" />
-		<PackageReference Include="Grpc.Tools" Version="2.85.0">
+		<PackageReference Include="Grpc.Tools" Version="2.86.0">
 			<PrivateAssets>all</PrivateAssets>
 			<IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
 		</PackageReference>
