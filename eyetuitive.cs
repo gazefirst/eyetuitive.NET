@@ -26,7 +26,9 @@ namespace GazeFirst
         private CancellationTokenSource _connectionCts = new CancellationTokenSource();
         private readonly object _connectionLock = new object();
         private bool _isConnecting = false, _isConnected = false, _monitoring = false;
+        private volatile bool _disposed = false;
         private Task<bool> _connectionTask;
+        private static readonly TimeSpan ReconnectTimeout = TimeSpan.FromSeconds(5);
 
         //Internal functions
         private Position position;
@@ -47,6 +49,19 @@ namespace GazeFirst
                 if (_client == null)
                     throw new InvalidOperationException("Not initialized or connected to the eye tracker");
                 return _client;
+            }
+        }
+
+        /// <summary>
+        /// Reconnect under the connection lock, so a concurrent Dispose cannot slip in between the check and the restart
+        /// </summary>
+        private bool ReconnectUnlessDisposed()
+        {
+            lock (_connectionLock)
+            {
+                if (_disposed) return false;
+                Reconnect();
+                return true;
             }
         }
 
@@ -180,6 +195,8 @@ namespace GazeFirst
         {
             lock (_connectionLock)
             {
+                if (_disposed)
+                    throw new ObjectDisposedException(nameof(eyetuitive));
                 if (_isConnecting)
                 {
                     // Return the existing task if a connection attempt is already in progress
@@ -259,6 +276,7 @@ namespace GazeFirst
 #if NET6_0_OR_GREATER
                         var token = CancellationTokenSource.CreateLinkedTokenSource(_connectionCts.Token, new CancellationTokenSource(TimeSpan.FromSeconds(timeoutInSeconds)).Token).Token;
                         await _channel.ConnectAsync(token);
+                        if (!ReconnectUnlessDisposed()) return false;
                         MonitorConnection();
                         return true;
 #else
@@ -268,8 +286,10 @@ namespace GazeFirst
                         // target and callers could not cap how long a connect attempt takes.
                         var info = await _client.GetDeviceInfoAsync(new Empty(),
                             deadline: DateTime.UtcNow.AddSeconds(timeoutInSeconds));
+                        if (info.Serial == 0) return false;
+                        if (!ReconnectUnlessDisposed()) return false;
                         MonitorConnection();
-                        return (info.Serial != 0);
+                        return true;
 #endif
                     }
                     catch (TaskCanceledException)
@@ -320,10 +340,14 @@ namespace GazeFirst
         /// </summary>
         private void MonitorConnection()
         {
-            if (_monitoring) return;
+            if (_monitoring || _disposed) return;
             Settings?.updateHostSettings();
-            UsbDeviceMonitor.ConnectedChanged += OnConnectedChanged;
-            _monitoring = true;
+            lock (_connectionLock)
+            {
+                if (_monitoring || _disposed) return;
+                UsbDeviceMonitor.ConnectedChanged += OnConnectedChanged;
+                _monitoring = true;
+            }
         }
 
         /// <summary>
@@ -332,30 +356,35 @@ namespace GazeFirst
         /// <param name="isConnected"></param>
         private async void OnConnectedChanged(bool isConnected)
         {
-            _logger?.LogInformation($"USB device connection status changed: {isConnected}");
-            if (!isConnected)
-            {
-                // Device disconnected - nothing to do, the event already notified subscribers
-                return;
-            }
-
+            // async void on the WMI event thread: anything that escapes ends the process.
             try
             {
+                if (_disposed) return;
+                _logger?.LogInformation($"USB device connection status changed: {isConnected}");
+                if (!isConnected)
+                {
+                    // Device disconnected - nothing to do, the event already notified subscribers
+                    return;
+                }
+
                 _client = new EyetrackerClient(_channel);
 #if NET6_0_OR_GREATER
-                await _channel.ConnectAsync();
-                Reconnect();
+                using (var cts = new CancellationTokenSource(ReconnectTimeout))
+                {
+                    await _channel.ConnectAsync(cts.Token);
+                }
+                if (!ReconnectUnlessDisposed()) return;
                 Settings?.updateHostSettings();
 #else
-                var info = await _client.GetDeviceInfoAsync(new Empty());
-                if(info.Serial != 0)
+                var info = await _client.GetDeviceInfoAsync(new Empty(),
+                    deadline: DateTime.UtcNow.Add(ReconnectTimeout));
+                if (info.Serial != 0 && ReconnectUnlessDisposed())
                 {
-                    Reconnect();
                     Settings?.updateHostSettings();
                 }
 #endif
             }
-            catch (Grpc.Core.RpcException ex)
+            catch (Exception ex)
             {
                 _logger?.LogWarning(ex, "Failed to reconnect to eye tracker after connection change");
             }
@@ -366,6 +395,16 @@ namespace GazeFirst
         /// </summary>
         public void Dispose()
         {
+            lock (_connectionLock)
+            {
+                if (_disposed) return;
+                _disposed = true;
+                if (_monitoring)
+                {
+                    UsbDeviceMonitor.ConnectedChanged -= OnConnectedChanged;
+                    _monitoring = false;
+                }
+            }
             _connectionCts?.Cancel();
             _connectionCts?.Dispose();
             // Bounded so a stuck shutdown cannot hang the caller, which is often a UI thread.
