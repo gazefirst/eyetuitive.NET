@@ -53,6 +53,19 @@ namespace GazeFirst
         }
 
         /// <summary>
+        /// Reconnect under the connection lock, so a concurrent Dispose cannot slip in between the check and the restart
+        /// </summary>
+        private bool ReconnectUnlessDisposed()
+        {
+            lock (_connectionLock)
+            {
+                if (_disposed) return false;
+                Reconnect();
+                return true;
+            }
+        }
+
+        /// <summary>
         /// Reconect to the eye tracker and restart all the tracking tasks
         /// </summary>
         private void Reconnect()
@@ -263,7 +276,7 @@ namespace GazeFirst
 #if NET6_0_OR_GREATER
                         var token = CancellationTokenSource.CreateLinkedTokenSource(_connectionCts.Token, new CancellationTokenSource(TimeSpan.FromSeconds(timeoutInSeconds)).Token).Token;
                         await _channel.ConnectAsync(token);
-                        Reconnect();
+                        if (!ReconnectUnlessDisposed()) return false;
                         MonitorConnection();
                         return true;
 #else
@@ -274,7 +287,7 @@ namespace GazeFirst
                         var info = await _client.GetDeviceInfoAsync(new Empty(),
                             deadline: DateTime.UtcNow.AddSeconds(timeoutInSeconds));
                         if (info.Serial == 0) return false;
-                        Reconnect();
+                        if (!ReconnectUnlessDisposed()) return false;
                         MonitorConnection();
                         return true;
 #endif
@@ -360,16 +373,13 @@ namespace GazeFirst
                 {
                     await _channel.ConnectAsync(cts.Token);
                 }
-                if (_disposed) return;
-                Reconnect();
+                if (!ReconnectUnlessDisposed()) return;
                 Settings?.updateHostSettings();
 #else
                 var info = await _client.GetDeviceInfoAsync(new Empty(),
                     deadline: DateTime.UtcNow.Add(ReconnectTimeout));
-                if (_disposed) return;
-                if(info.Serial != 0)
+                if (info.Serial != 0 && ReconnectUnlessDisposed())
                 {
-                    Reconnect();
                     Settings?.updateHostSettings();
                 }
 #endif
