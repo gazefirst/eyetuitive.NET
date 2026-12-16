@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
+using eyetuitive.NET.classes;
 
 namespace GazeFirst.functions
 {
@@ -73,6 +74,7 @@ namespace GazeFirst.functions
             taskRunning = true;
             TimeSpan backoff = TimeSpan.FromMilliseconds(250);
             const int backoffMaxMs = 5000;
+            int failures = 0;
             try
             {
                 while (!cancellationToken.IsCancellationRequested)
@@ -82,6 +84,11 @@ namespace GazeFirst.functions
                         var videoStream = _client.SubscribeRawVideo(new Google.Protobuf.WellKnownTypes.Empty());
                         while (await videoStream.ResponseStream.MoveNext(cancellationToken))
                         {
+                            if (failures > 0)
+                            {
+                                eyetuitive._logger?.LogInformation("Video stream recovered after {Failures} failed attempts", failures);
+                                failures = 0;
+                            }
                             if (videoStream.ResponseStream.Current != null)
                             {
                                 var Frame = videoStream.ResponseStream.Current;
@@ -96,7 +103,12 @@ namespace GazeFirst.functions
                                     timestamp = Frame.Timestamp,
                                 };
 
-                                videoDataAvailable?.Invoke(this, frameArgs);
+                                try { videoDataAvailable?.Invoke(this, frameArgs); }
+                                catch (Exception handlerEx)
+                                {
+                                    // A subscriber bug must not kill the stream
+                                    LogHandlerFailure("VideoDataAvailable", handlerEx);
+                                }
                             }
                         }
                         // Stream finished normally: short delay and resubscribe
@@ -106,10 +118,12 @@ namespace GazeFirst.functions
                     catch (OperationCanceledException) { break; } // cancelled
                     catch (InvalidOperationException)
                     {
+                        failures++;
                         await Task.Delay(backoff, cancellationToken);
                     }
                     catch (Exception e)
                     {
+                        failures++;
                         if (e is Grpc.Core.RpcException rpcEx)
                         {
                             if (rpcEx.StatusCode == Grpc.Core.StatusCode.Cancelled)
@@ -121,7 +135,7 @@ namespace GazeFirst.functions
                                      rpcEx.StatusCode == Grpc.Core.StatusCode.Internal ||
                                      rpcEx.StatusCode == Grpc.Core.StatusCode.DeadlineExceeded)
                             {
-                                eyetuitive._logger?.LogWarning("Video stream unavailable, retrying...");
+                                eyetuitive._logger?.LogWarning("Video stream unavailable, retrying... {RpcStatus}", Helper.Describe(rpcEx));
                             }
                             else
                                 eyetuitive._logger?.LogError(e, "Video stream error");

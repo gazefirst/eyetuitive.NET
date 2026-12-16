@@ -77,5 +77,18 @@ namespace eyetuitive.NET.classes
 
             return ("Unknown", "Unknown");
         }
+
+        /// <summary>
+        /// Compact "Code: detail" text for logging an RpcException
+        /// </summary>
+        /// <param name="ex"></param>
+        /// <returns></returns>
+        internal static string Describe(Grpc.Core.RpcException ex)
+        {
+            var detail = ex.Status.Detail;
+            if (!string.IsNullOrEmpty(detail) && detail.Length > 300) detail = detail.Substring(0, 300) + "...";
+            var inner = ex.Status.DebugException?.GetType().Name;
+            return inner == null ? $"{ex.StatusCode}: {detail}" : $"{ex.StatusCode}: {detail} ({inner})";
+        }
     }
 }

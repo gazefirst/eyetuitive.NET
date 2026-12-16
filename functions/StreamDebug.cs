@@ -1,4 +1,5 @@
 ﻿using GazeFirst;
+using eyetuitive.NET.classes;
 using Microsoft.Extensions.Logging;
 using System;
 using System.Collections.Generic;
@@ -151,7 +152,7 @@ namespace GazeFirst.functions
                     if (rpcEx.StatusCode == Grpc.Core.StatusCode.Unavailable ||
                         rpcEx.StatusCode == Grpc.Core.StatusCode.Internal ||
                         rpcEx.StatusCode == Grpc.Core.StatusCode.DeadlineExceeded)
-                        eyetuitive._logger?.LogWarning("Debug stream unavailable, retrying...");
+                        eyetuitive._logger?.LogWarning("Debug stream unavailable, retrying... {RpcStatus}", Helper.Describe(rpcEx));
                     else
                         eyetuitive._logger?.LogError(rpcEx, "Debug stream error");
 
@@ -172,7 +173,7 @@ namespace GazeFirst.functions
         /// </summary>
         private void Publish(RawFrame frame, bool left = false, bool right = false, bool full = false)
         {
-            debugDataAvailable?.Invoke(this, new DebugDataArgs()
+            var args = new DebugDataArgs()
             {
                 channels = frame.Channels,
                 height = frame.Height,
@@ -182,7 +183,13 @@ namespace GazeFirst.functions
                 isLeftEye = left,
                 isRightEye = right,
                 isFullFrame = full,
-            });
+            };
+            try { debugDataAvailable?.Invoke(this, args); }
+            catch (Exception handlerEx)
+            {
+                // A subscriber bug must not kill the stream
+                LogHandlerFailure("DebugDataAvailable", handlerEx);
+            }
         }
     }
 }

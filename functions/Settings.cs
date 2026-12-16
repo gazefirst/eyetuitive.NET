@@ -272,7 +272,7 @@ namespace GazeFirst.functions
             }
             catch (Exception ex)
             {
-                eyetuitive._logger?.LogError(ex, "Failed to update pause API");
+                eyetuitive._logger?.LogError(ex, "Failed to configure smoothing");
                 return false;
             }
         }
@@ -304,7 +304,7 @@ namespace GazeFirst.functions
             }
             catch (Exception ex)
             {
-                eyetuitive._logger?.LogError(ex, "Failed to update pause API");
+                eyetuitive._logger?.LogError(ex, "Failed to select eyes to track");
                 return false;
             }
         }
