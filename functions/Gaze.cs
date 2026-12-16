@@ -1,4 +1,5 @@
 ﻿using GazeFirst;
+using eyetuitive.NET.classes;
 using Microsoft.Extensions.Logging;
 using System;
 using System.Collections.Concurrent;
@@ -87,6 +88,7 @@ namespace GazeFirst.functions
         {
             TimeSpan backoff = TimeSpan.FromMilliseconds(250);
             const int backoffMaxMs = 5000;
+            int failures = 0;
             while (!cancellationToken.IsCancellationRequested)
             {
                 try
@@ -94,6 +96,11 @@ namespace GazeFirst.functions
                     var gazeStream = _client.SubscribeGaze(new GazeSubscription() { Unfiltered = !filtered });
                     while (await gazeStream.ResponseStream.MoveNext(cancellationToken))
                     {
+                        if (failures > 0)
+                        {
+                            eyetuitive._logger?.LogInformation("Gaze stream recovered after {Failures} failed attempts", failures);
+                            failures = 0;
+                        }
                         if (gazeStream.ResponseStream.Current != null)
                         {
                             var gaze = gazeStream.ResponseStream.Current;
@@ -108,7 +115,12 @@ namespace GazeFirst.functions
                                 userPresent = gaze.UserPresent,
                                 fixation = gaze.Fixation,
                             };
-                            GazeChangedHandler?.Invoke(this, GazeData);
+                            try { GazeChangedHandler?.Invoke(this, GazeData); }
+                            catch (Exception handlerEx)
+                            {
+                                // A subscriber bug must not kill the stream
+                                LogHandlerFailure("GazeChanged", handlerEx);
+                            }
                         }
                     }
                     // Stream finished normally: short delay and resubscribe
@@ -118,10 +130,12 @@ namespace GazeFirst.functions
                 catch (InvalidOperationException)
                 {
                     // stream finished/closed, retry after delay
+                    failures++;
                     await Task.Delay(backoff, cancellationToken);
                 }
                 catch (Exception e)
                 {
+                    failures++;
                     if (e is Grpc.Core.RpcException rpcEx)
                     {
                         if (rpcEx.StatusCode == Grpc.Core.StatusCode.Cancelled)
@@ -133,7 +147,7 @@ namespace GazeFirst.functions
                                  rpcEx.StatusCode == Grpc.Core.StatusCode.Internal ||
                                  rpcEx.StatusCode == Grpc.Core.StatusCode.DeadlineExceeded)
                         {
-                            eyetuitive._logger?.LogWarning("Gaze stream unavailable, retrying...");
+                            eyetuitive._logger?.LogWarning("Gaze stream unavailable, retrying... {RpcStatus}", Helper.Describe(rpcEx));
                         }
                         else
                         {

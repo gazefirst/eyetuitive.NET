@@ -188,7 +188,7 @@ namespace GazeFirst.functions
             catch (InvalidOperationException) { } //stream already finished / is closed...
             catch (Exception e)
             {
-                eyetuitive._logger?.LogError(e, "User stream failed");
+                eyetuitive._logger?.LogError(e, "Failed to get all users");
             }
             return list;
         }
@@ -210,7 +210,12 @@ namespace GazeFirst.functions
                     if (response != null)
                     {
                         UserArgs args = CreateUserArgs(response.User, response.IsActive);
-                        userChanged?.Invoke(this, args);
+                        try { userChanged?.Invoke(this, args); }
+                        catch (Exception handlerEx)
+                        {
+                            // A subscriber bug must not kill the stream
+                            LogHandlerFailure("UserChanged", handlerEx);
+                        }
                     }
                 }
             }
@@ -223,7 +228,7 @@ namespace GazeFirst.functions
                     if (rpcEx.StatusCode == Grpc.Core.StatusCode.Cancelled)
                         eyetuitive._logger?.LogDebug("User stream cancelled");
                     else if (rpcEx.StatusCode == Grpc.Core.StatusCode.Unavailable)
-                        eyetuitive._logger?.LogWarning("User stream unavailable / device disconnected");
+                        eyetuitive._logger?.LogWarning("User stream unavailable / device disconnected {RpcStatus}", Helper.Describe(rpcEx));
                     else
                         eyetuitive._logger?.LogError(e, "User stream error");
                 }

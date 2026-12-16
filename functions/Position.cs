@@ -1,4 +1,5 @@
 ﻿using GazeFirst;
+using eyetuitive.NET.classes;
 using Microsoft.Extensions.Logging;
 using System;
 using System.Collections.Generic;
@@ -81,6 +82,7 @@ namespace GazeFirst.functions
             taskRunning = true;
             TimeSpan backoff = TimeSpan.FromMilliseconds(250);
             const int backoffMaxMs = 5000;
+            int failures = 0;
             try
             {
                 while (!cancellationToken.IsCancellationRequested)
@@ -90,6 +92,11 @@ namespace GazeFirst.functions
                         var posstream = _client.SubscribePositioning(new Google.Protobuf.WellKnownTypes.Empty());
                         while (await posstream.ResponseStream.MoveNext(cancellationToken))
                         {
+                            if (failures > 0)
+                            {
+                                eyetuitive._logger?.LogInformation("Positioning stream recovered after {Failures} failed attempts", failures);
+                                failures = 0;
+                            }
                             if (posstream.ResponseStream.Current != null)
                             {
                                 var pos = posstream.ResponseStream.Current;
@@ -104,7 +111,12 @@ namespace GazeFirst.functions
                                     isRightEyeOpen = !pos.RightEyeClosed,
                                     gazeIsPaused = pos.GazeIsPaused
                                 };
-                                OnPositionChanged(positionData);
+                                try { OnPositionChanged(positionData); }
+                                catch (Exception handlerEx)
+                                {
+                                    // A subscriber bug must not kill the stream
+                                    LogHandlerFailure("PositionChanged", handlerEx);
+                                }
                             }
                         }
                         // Stream finished normally: short delay and resubscribe
@@ -113,10 +125,12 @@ namespace GazeFirst.functions
                     catch (TaskCanceledException) { break; }
                     catch (InvalidOperationException)
                     {
+                        failures++;
                         await Task.Delay(backoff, cancellationToken);
                     }
                     catch (Exception e)
                     {
+                        failures++;
                         if (e is Grpc.Core.RpcException rpcEx)
                         {
                             if (rpcEx.StatusCode == Grpc.Core.StatusCode.Cancelled)
@@ -128,7 +142,7 @@ namespace GazeFirst.functions
                                      rpcEx.StatusCode == Grpc.Core.StatusCode.Internal ||
                                      rpcEx.StatusCode == Grpc.Core.StatusCode.DeadlineExceeded)
                             {
-                                eyetuitive._logger?.LogWarning("Positioning stream unavailable, retrying...");
+                                eyetuitive._logger?.LogWarning("Positioning stream unavailable, retrying... {RpcStatus}", Helper.Describe(rpcEx));
                             }
                             else
                             {

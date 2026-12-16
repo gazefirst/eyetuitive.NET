@@ -275,7 +275,7 @@ namespace GazeFirst.functions
                     if (rpcEx.StatusCode == Grpc.Core.StatusCode.Cancelled)
                         eyetuitive._logger?.LogDebug("Calibration stream cancelled");
                     else if (rpcEx.StatusCode == Grpc.Core.StatusCode.Unavailable)
-                        eyetuitive._logger?.LogWarning("Calibration stream unavailable / device disconnected");
+                        eyetuitive._logger?.LogWarning("Calibration stream unavailable / device disconnected {RpcStatus}", Helper.Describe(rpcEx));
                     else
                         eyetuitive._logger?.LogError(e, "Calibration stream error");
                 }
@@ -332,7 +332,7 @@ namespace GazeFirst.functions
                     if (rpcEx.StatusCode == Grpc.Core.StatusCode.Cancelled)
                         eyetuitive._logger?.LogDebug("Calibration stream cancelled");
                     else if (rpcEx.StatusCode == Grpc.Core.StatusCode.Unavailable)
-                        eyetuitive._logger?.LogWarning("Calibration stream unavailable / device disconnected");
+                        eyetuitive._logger?.LogWarning("Calibration stream unavailable / device disconnected {RpcStatus}", Helper.Describe(rpcEx));
                     else
                         eyetuitive._logger?.LogError(e, "Calibration stream error");
                 }

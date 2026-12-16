@@ -29,6 +29,10 @@ namespace GazeFirst
         private volatile bool _disposed = false;
         private Task<bool> _connectionTask;
         private static readonly TimeSpan ReconnectTimeout = TimeSpan.FromSeconds(5);
+#if NET6_0_OR_GREATER
+        private static readonly TimeSpan KeepAlivePingDelay = TimeSpan.FromSeconds(330);
+        private static readonly TimeSpan KeepAlivePingTimeout = TimeSpan.FromSeconds(20);
+#endif
 
         //Internal functions
         private Position position;
@@ -323,10 +327,10 @@ namespace GazeFirst
         {
             var handler = new SocketsHttpHandler
             {
-                KeepAlivePingDelay = TimeSpan.FromSeconds(60),
-                KeepAlivePingTimeout = TimeSpan.FromSeconds(20),
+                KeepAlivePingDelay = KeepAlivePingDelay,
+                KeepAlivePingTimeout = KeepAlivePingTimeout,
 #if NET8_0_OR_GREATER
-                KeepAlivePingPolicy = HttpKeepAlivePingPolicy.Always,
+                KeepAlivePingPolicy = HttpKeepAlivePingPolicy.WithActiveRequests,
 #endif
                 EnableMultipleHttp2Connections = true,
                 PooledConnectionIdleTimeout = TimeSpan.FromMinutes(5),
